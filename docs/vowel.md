@@ -2,7 +2,7 @@
 
 vowel is a formant filter for the OP-1 Field: it makes any sound say a, e, i, o, u. It is an [open-field](https://github.com/LaP0573/open-field) pack and an effect of the unit's own kind, in the unit's lists of effects.
 
-This guide is for `vowel.pack` version 5 (31,429 bytes, SHA-256 `d659342a3ea61f129fa47d4d150bcb74c356f4b2945ec25515453b73e7923f7d`). It needs OS 1.7.3 with open-field 0.12 or later (base 30 or later). It changes no place of the firmware, names no address of it and needs no other pack.
+This guide is for `vowel.pack` version 6 (32,349 bytes, SHA-256 `a2fa32622d610db1cc40fbf6f49017cf135e88081c972ef370218c9e69ae8765`). It needs OS 1.7.3 with open-field 0.12 or later (base 30 or later). On a wagon, its page and the wagon's own RES and LEVEL need open-field 0.27 or later (base 45). It changes no place of the firmware, names no address of it and needs no other pack.
 
 ![vowel's page with VOWEL at a](../media/vowel-a.jpg)
 
@@ -96,7 +96,7 @@ So drums and noise come out quieter wet, and a high chord loses the vowels whose
 
 The four knob values are the effect's own: the unit saves them with the sound, or with the master, as it does for its own effects.
 
-RES and LEVEL are the pack's. It keeps them as a value named `vowel_layer` with each synth sound, each drum sound and the master, for example `{"level":16384,"res":16384,"version":1}` (16384 is the middle: RES 50 %, LEVEL 0.0 dB).
+RES and LEVEL are the pack's. It keeps them as a value named `vowel_layer` with each synth sound, each drum sound and the master, for example `{"level":16384,"res":16384,"version":1}` (16384 is the middle: RES 50 %, LEVEL 0.0 dB). On a wagon it keeps them with the wagon, as a value named `layer`, for example `{"level":16384,"res":16384}`: a wagon's values have room for 44 bytes.
 
 The first time vowel is picked on a sound, RES and LEVEL are at their middles. Pick another effect and then vowel again on the same sound, and the four knobs start over, but RES and LEVEL stay where you last left them.
 
@@ -110,9 +110,10 @@ The unit's LFOs should move VOWEL, SHIFT, MOTION and MIX, with those names on th
 
 open-field's fx train offers vowel on every wagon (on the unit: turn a wagon's knob to the end of its list for a pack's effect, hold the knob to switch the wagon on). As of fx train 17:
 
-- The wagon is drawn as the unit's `cwo` with the name `vowel`: fx train draws every pack's effect as the unit's effect it stands on, and vowel cannot bring a wagon picture of its own.
-- RES and LEVEL stay at the middle.
+- The wagon is drawn as the unit's `cwo` with the name `vowel`: fx train draws a pack's effect as the unit's effect it stands on unless the pack brings a wagon picture (fx train 26 or later), and vowel brings none.
 - The train allows 200,000 cycles a block and counts vowel as 40,000: at most four vowels a train, one on each wagon. With `punch` (83,100) and `grid` (53,000) one vowel fits. A second is refused (the wagon flashes); that is not a fault.
+
+From fx train 27, with open-field 0.27 or later (base 45), a tap on a wagon carrying vowel opens vowel's page for that wagon, and each wagon has its own RES and LEVEL (shift + blue, shift + red on that page), kept with the wagon, also when the lamp moves off it.
 
 vowel on fx train was not part of the unit round of 2026-11-25.
 
@@ -157,7 +158,7 @@ Its own lines, tag `vowel`:
 
 ```
 vowel: its picture vowel-face.svg made
-vowel: ready; RES and LEVEL kept as 'vowel_layer' with the sounds and the master
+vowel: ready; RES and LEVEL kept as 'vowel_layer' with the sounds and the master, as 'layer' with a wagon
 vowel: its page is on the screen for synth 1, switched on; res 16384, level 16384
 vowel: its page is no longer on the screen
 ```
@@ -169,7 +170,7 @@ If the first line ends in `NOT made: the values are painted on the blank page`, 
 - Its heaviest calls can run over the cost it declares (see "Cost").
 - Drums and noise come out quieter wet; a chord from 440 Hz up loses much of i and u.
 - Above +6 dB of LEVEL a loud chord saturates.
-- On fx train: drawn as `cwo`, RES and LEVEL at the middle.
+- On fx train: drawn as `cwo`.
 - No LFO moves RES and LEVEL.
 - RES and LEVEL stay with the sound when vowel is picked again on it.
 - The tempo sweep is not started on the beat.
@@ -189,7 +190,8 @@ To remove it, delete `vowel.pack` from `packs`. If the unit does not start prope
 - Version 2 was the first in the unit's own lists of effects, with a plain text page. It ran on a unit on 2026-11-23.
 - Version 3 brought a drawn page and declared the cost from the unit's figures.
 - Version 4 brought the page of this guide, the head and the chart, which follows the sound as it plays.
-- Version 5, this one, is version 4 with three lines of the page's code changed. The sound's code is the same.
+- Version 5 is version 4 with three lines of the page's code changed. The sound's code is the same.
+- Version 6, this one, declares wagons: on a wagon of fx train, or of any host that keeps its wagons' texts and shows their pages, the page and RES and LEVEL are that wagon's own. The sound's code is the same.
 
 ## The source
 

@@ -80,6 +80,6 @@ hold `shift`, turn `blue` or `orange`
 
 - No LFO moves **RES** and **LEVEL**.
 - vowel can run over the processor time it declares. If open-field switches it off for that, open-field shows its own plain page instead, with **switched off**, or **no room** if it had no room for vowel.
-- On fx train the wagon is drawn as the unit's **cwo** with the name **vowel**, and **RES** and **LEVEL** stay at the middle.
+- On fx train the wagon is drawn as the unit's **cwo** with the name **vowel**. From fx train 27, each wagon keeps its own **RES** and **LEVEL**.
 - A long text such as **o+u 50%** reaches the red sound lines beside the mouth.
 - If the picture of the page cannot be made, vowel writes its values as plain text on a blank page.

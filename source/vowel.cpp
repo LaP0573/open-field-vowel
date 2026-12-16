@@ -6,7 +6,8 @@
 //   the effect's four values, turned by the unit's knobs (and its LFOs), each 0..32767 = the core's word >> 16:
 //     0 vowel (blue), 1 shift (ochre), 2 motion (grey), 3 mix (red)
 //   the shift layer, the pack's own: shift + blue turns RES, shift + red LEVEL (the core's words 4 and 5), on this
-//   page only; kept as the level-7 member vowel_layer with the synth's and drum's sounds and the master.
+//   page only; kept as the level-7 member vowel_layer with the synth's and drum's sounds and the master, and on a
+//   wagon (place OP1F_PLACE_HOSTED + n, the effect declares wagons) as the member layer of the wagon's own kept text.
 // The tempo-locked sweep takes its tempo from the block's `period`; this pack names no address of the firmware.
 // Its page (T3) is the pack's own picture vowel-face.svg (analysis/screens/designs/vowel/final/), handed to the base
 // with op1f_page_stand_in and dressed from the frame function with the values as heard (level 10's op1f_param_heard,
@@ -25,20 +26,35 @@ typedef unsigned int vp_u32;
 enum { VP_ASK_EFFECT = 0, VP_BLOCK_LEVEL_8 = 44, VP_FRAME_LEVEL_4 = 40, VP_INPUT_LEVEL_2 = 36, VP_FRAMES = 64 };
 enum { VP_PLACES = 17, VP_ALL = (1 << 17) - 1, VP_CENTRE = 16384, VP_TOP = 32767, VP_STEP = 1024, VP_GAP_FRAMES = 3 };
 enum { VP_RES = 4, VP_LEVEL = 5, VP_KEPT_VERSION = 1, VP_SAID_MOST = 16 };
+// RES and LEVEL a slot: the unit's 17 places, then the 64 wagons (place OP1F_PLACE_HOSTED + n in slot VP_PLACES + n)
+enum { VP_HOSTED_N = 64, VP_SLOTS = VP_PLACES + VP_HOSTED_N, VP_SLOT_WORDS = (VP_SLOTS + 31) / 32 };
 // MOTION as the core reads it, for the page's texts
 static const int VP_DEAD = VOWEL_DEAD, VP_ZONE = VOWEL_ZONE, VP_AMOUNT_K = VOWEL_AMOUNT_K;
 
 extern "C" const Op1fCard op1f_card_vowel OP1F_NAMED("op1f_card_vowel");
 static const char VP_LOG_FILE[] = "op1f/vowel.cpp";       // the log shows "vowel"
 static const char VP_KEY[] = "vowel_layer";
+static const char VP_KEY_WAGON[] = "layer";               // a wagon's whole kept text is at most OP1F_HOSTED_KEPT_MOST bytes
 static const short VP_DEFAULTS[8] = VOWEL_DEFAULTS;
 
 // ---------------------------------------------------------------- shared single words
 static volatile vp_u32 vp_frame;                           // the base's frame number: the frame writes, process reads
-static volatile vp_u32 vp_res[VP_PLACES], vp_level[VP_PLACES];   // RES, LEVEL a place (0..16): the frame writes
+static volatile vp_u32 vp_res[VP_SLOTS], vp_level[VP_SLOTS];   // RES, LEVEL a slot (vp_slot_of): the frame writes
 static volatile int vp_turned[2];                          // shift + blue, shift + red: detents in all, the input's alone
 static volatile vp_u32 vp_shown_where, vp_shown_how;       // what `shown` said last
-static volatile vp_u32 vp_told;                            // places whose member to read: `changed` sets, the frame takes
+static volatile vp_u32 vp_told[VP_SLOT_WORDS];             // slots whose member to read: `changed` sets, the frame takes
+
+// A place's slot: 0..16 the unit's places, then the wagons; VP_SLOTS for any other place, which has no slot
+static inline vp_u32 vp_slot_of(vp_u32 place) {
+    return place < (vp_u32)VP_PLACES ? place : place - (vp_u32)OP1F_PLACE_HOSTED < (vp_u32)VP_HOSTED_N ?
+           (vp_u32)VP_PLACES + place - (vp_u32)OP1F_PLACE_HOSTED : (vp_u32)VP_SLOTS;
+}
+static inline vp_u32 vp_bit_of(const volatile vp_u32* m, vp_u32 s) { return m[s >> 5] >> (s & 31u) & 1u; }
+static inline void vp_bit_on(volatile vp_u32* m, vp_u32 s) { m[s >> 5] |= 1u << (s & 31u); }
+static inline void vp_bit_off(volatile vp_u32* m, vp_u32 s) { m[s >> 5] &= ~(1u << (s & 31u)); }
+// RES and LEVEL at a place: its slot's, or the middles for a place with no slot
+static vp_u32 vp_res_at(vp_u32 place) { const vp_u32 s = vp_slot_of(place); return s < (vp_u32)VP_SLOTS ? vp_res[s] : (vp_u32)VP_DEFAULTS[VP_RES]; }
+static vp_u32 vp_level_at(vp_u32 place) { const vp_u32 s = vp_slot_of(place); return s < (vp_u32)VP_SLOTS ? vp_level[s] : (vp_u32)VP_DEFAULTS[VP_LEVEL]; }
 
 // ---------------------------------------------------------------- the sound (audio thread)
 // A place's working memory (state_bytes = sizeof): all zero is a fresh one.
@@ -83,8 +99,8 @@ extern "C" void vowel_process(const Op1fEffectBlock* now) {
     const int* v = now->values;
     unsigned words[8];
     for (int k = 0; k < 4; ++k) words[k] = vp_held(v[k]) << 16;
-    words[VP_RES] = (place < (vp_u32)VP_PLACES ? vp_res[place] : (vp_u32)VP_DEFAULTS[VP_RES]) << 16;   // a pack's own place: the middle
-    words[VP_LEVEL] = (place < (vp_u32)VP_PLACES ? vp_level[place] : (vp_u32)VP_DEFAULTS[VP_LEVEL]) << 16;
+    words[VP_RES] = vp_res_at(place) << 16;                // a place with no slot: the middle
+    words[VP_LEVEL] = vp_level_at(place) << 16;
     words[6] = words[7] = 0;
     vowel_block(&st->core, now->left, now->right, words, st->bpm);
 }
@@ -112,10 +128,14 @@ extern "C" void vowel_shown(unsigned where, unsigned how) {
 
 extern "C" void vowel_changed(unsigned where, unsigned which, unsigned how) OP1F_NAMED("vowel_changed");
 extern "C" void vowel_changed(unsigned where, unsigned which, unsigned how) {
+    if (where == (unsigned)OP1F_KEEP_HOSTED) {             // a wagon's text handed by its host: told with how 0
+        if (which < (unsigned)VP_HOSTED_N) vp_bit_on(vp_told, (vp_u32)VP_PLACES + which);
+        return;
+    }
     if (which > 7u || (how != (unsigned)OP1F_KEPT_LOADED && how != (unsigned)OP1F_KEPT_START && how != (unsigned)OP1F_KEPT_DROPPED)) return;
     const vp_u32 place = where == (unsigned)OP1F_KEEP_SYNTH ? which : where == (unsigned)OP1F_KEEP_DRUM ? 8u + which :
                          where == (unsigned)OP1F_KEEP_MASTER ? 16u : 32u;
-    if (place < (vp_u32)VP_PLACES) vp_told = vp_told | (1u << place);
+    if (place < (vp_u32)VP_PLACES) vp_bit_on(vp_told, place);
 }
 
 // ---------------------------------------------------------------- texts
@@ -178,28 +198,31 @@ static void vp_text_value(char* t, vp_u32 which, vp_u32 v) {   // 0..3 the four 
 
 // ---------------------------------------------------------------- the frame (display thread)
 static struct {
-    vp_u32 started, to_read, to_write, said_page, page_lines, keep_lines;
+    vp_u32 started, to_read[VP_SLOT_WORDS], to_write[VP_SLOT_WORDS], said_page, page_lines, keep_lines;
     int seen[2];
     char text[64];
 } vp;
 
-static int vp_keep_of(vp_u32 place, unsigned* where, unsigned* which) {
-    if (place < 8u) { *where = OP1F_KEEP_SYNTH; *which = place; return 1; }
-    if (place < 16u) { *where = OP1F_KEEP_DRUM; *which = place - 8u; return 1; }
-    if (place == 16u) { *where = OP1F_KEEP_MASTER; *which = 0; return 1; }
+static int vp_keep_of(vp_u32 slot, unsigned* where, unsigned* which) {
+    if (slot < 8u) { *where = OP1F_KEEP_SYNTH; *which = slot; return 1; }
+    if (slot < 16u) { *where = OP1F_KEEP_DRUM; *which = slot - 8u; return 1; }
+    if (slot == 16u) { *where = OP1F_KEEP_MASTER; *which = 0; return 1; }
+    if (slot < (vp_u32)VP_SLOTS) { *where = OP1F_KEEP_HOSTED; *which = slot - (vp_u32)VP_PLACES; return 1; }
     return 0;
 }
 
-static const char* vp_place_said(vp_u32 place, char* out) {
-    if (place >= 16u) return "the master";
-    vp_num(vp_put(out, place >= 8u ? "drum " : "synth "), (place & 7u) + 1u);
+static const char* vp_place_said(vp_u32 slot, char* out) {
+    if (slot >= (vp_u32)VP_SLOTS) return "a place of no slot";
+    if (slot >= (vp_u32)VP_PLACES) { vp_num(vp_put(out, "wagon "), slot - (vp_u32)VP_PLACES); return out; }
+    if (slot >= 16u) return "the master";
+    vp_num(vp_put(out, slot >= 8u ? "drum " : "synth "), (slot & 7u) + 1u);
     return out;
 }
 
-static void vp_say_keep(const char* what, vp_u32 place, int answer) {
+static void vp_say_keep(const char* what, vp_u32 slot, int answer) {
     if (++vp.keep_lines > (vp_u32)VP_SAID_MOST) return;
     char p[16];
-    op1f_log(2, VP_LOG_FILE, 3, "vowel: the shift layer of %s not %s (answer %d): RES and LEVEL go on as they are", vp_place_said(place, p), what, answer);
+    op1f_log(2, VP_LOG_FILE, 3, "vowel: the shift layer of %s not %s (answer %d): RES and LEVEL go on as they are", vp_place_said(slot, p), what, answer);
 }
 
 // The whole number after `key` in a member's text, or -1: what this pack wrote, read back.
@@ -216,35 +239,41 @@ static int vp_number_after(const char* t, const char* key) {
     return -1;
 }
 
-static void vp_read(vp_u32 place) {                        // a place's member: its RES and LEVEL, or the middles
+static void vp_read(vp_u32 slot) {                         // a slot's member: its RES and LEVEL, or the middles
     unsigned where, which;
-    if (!vp_keep_of(place, &where, &which)) return;
-    const int got = op1f_value_get(&op1f_card_vowel, where, which, VP_KEY, vp.text, sizeof vp.text);
+    if (!vp_keep_of(slot, &where, &which)) return;
+    const int wagon = slot >= (vp_u32)VP_PLACES;
+    const int got = op1f_value_get(&op1f_card_vowel, where, which, wagon ? VP_KEY_WAGON : VP_KEY, vp.text, sizeof vp.text);
     if (got == OP1F_NOT_NOW) return;                       // asked again at the next frame
-    vp.to_read &= ~(1u << place);
-    vp.to_write &= ~(1u << place);                         // a load wins over a turn not yet written
+    vp_bit_off(vp.to_read, slot);
+    vp_bit_off(vp.to_write, slot);                         // a load wins over a turn not yet written
     int res = VP_DEFAULTS[VP_RES], level = VP_DEFAULTS[VP_LEVEL];
     if (got >= 0) {
         const int r = vp_number_after(vp.text, "\"res\":"), l = vp_number_after(vp.text, "\"level\":");
-        if (vp_number_after(vp.text, "\"version\":") == VP_KEPT_VERSION && r >= 0 && r <= VP_TOP && l >= 0 && l <= VP_TOP) { res = r; level = l; }
+        // a wagon's member has no version: its name, layer, is its form
+        if ((wagon || vp_number_after(vp.text, "\"version\":") == VP_KEPT_VERSION) && r >= 0 && r <= VP_TOP && l >= 0 && l <= VP_TOP) { res = r; level = l; }
     } else if (got != OP1F_NO_FILE) {
-        vp_say_keep("read", place, got);
+        vp_say_keep("read", slot, got);
     }
-    vp_res[place] = (vp_u32)res;
-    vp_level[place] = (vp_u32)level;
+    vp_res[slot] = (vp_u32)res;
+    vp_level[slot] = (vp_u32)level;
 }
 
-static void vp_write(vp_u32 place) {
+// The member: {"level":16384,"res":16384,"version":1} with a sound; {"level":16384,"res":16384} as a wagon's layer,
+// whose whole kept text, {"layer":{...}}, is 37 bytes at most
+static void vp_write(vp_u32 slot) {
     unsigned where, which;
-    if (!vp_keep_of(place, &where, &which)) { vp.to_write &= ~(1u << place); return; }
+    if (!vp_keep_of(slot, &where, &which)) { vp_bit_off(vp.to_write, slot); return; }
+    const int wagon = slot >= (vp_u32)VP_PLACES;
     char* t = vp_put(vp.text, "{\"level\":");
-    t = vp_put(vp_num(t, vp_level[place]), ",\"res\":");
-    t = vp_put(vp_num(t, vp_res[place]), ",\"version\":");
-    vp_put(vp_num(t, VP_KEPT_VERSION), "}");
-    const int answer = op1f_value_set(&op1f_card_vowel, where, which, VP_KEY, vp.text);
+    t = vp_put(vp_num(t, vp_level[slot]), ",\"res\":");
+    t = vp_num(t, vp_res[slot]);
+    if (!wagon) t = vp_num(vp_put(t, ",\"version\":"), VP_KEPT_VERSION);
+    vp_put(t, "}");
+    const int answer = op1f_value_set(&op1f_card_vowel, where, which, wagon ? VP_KEY_WAGON : VP_KEY, vp.text);
     if (answer == OP1F_NOT_NOW) return;                    // set at the next frame
-    vp.to_write &= ~(1u << place);
-    if (answer != 0) vp_say_keep("kept", place, answer);
+    vp_bit_off(vp.to_write, slot);
+    if (answer != 0) vp_say_keep("kept", slot, answer);
 }
 
 static vp_u32 vp_moved(vp_u32 was, int detents) {
@@ -254,14 +283,14 @@ static vp_u32 vp_moved(vp_u32 was, int detents) {
 
 // A line when the page comes onto the screen, goes, or the effect is switched on or off under it: the first sixteen.
 static void vp_say_page(vp_u32 how, vp_u32 where) {
-    const vp_u32 up = how & (vp_u32)OP1F_SHOWN_UP, off = how & (vp_u32)OP1F_SHOWN_OFF;
-    const vp_u32 said = up ? (up | off | ((where & 31u) << 4)) : 0u;
+    const vp_u32 up = how & (vp_u32)OP1F_SHOWN_UP, off = how & (vp_u32)OP1F_SHOWN_OFF, slot = vp_slot_of(where);
+    const vp_u32 said = up ? (up | off | (slot << 4)) : 0u;
     if (said == vp.said_page) return;
     vp.said_page = said;
     if (++vp.page_lines > (vp_u32)VP_SAID_MOST) return;
     char p[16];
-    if (up) op1f_log(3, VP_LOG_FILE, 1, "vowel: its page is on the screen for %s, switched %s; res %u, level %u", vp_place_said(where, p), off ? "off" : "on",
-                     where < (vp_u32)VP_PLACES ? vp_res[where] : 0u, where < (vp_u32)VP_PLACES ? vp_level[where] : 0u);
+    if (up) op1f_log(3, VP_LOG_FILE, 1, "vowel: its page is on the screen for %s, switched %s; res %u, level %u", vp_place_said(slot, p), off ? "off" : "on",
+                     vp_res_at(where), vp_level_at(where));
     else op1f_log(3, VP_LOG_FILE, 2, "vowel: its page is no longer on the screen");
 }
 
@@ -280,7 +309,7 @@ static void vp_centred(void* canvas, int middle, int y, const char* text, unsign
 
 static void vp_paint(void* canvas, vp_u32 where, vp_u32 how, int shift) {
     static const char* const NAME[6] = { "vowel", "shift", "motion", "mix", "res", "level" };
-    const vp_u32 res = vp_res[where], level = vp_level[where];
+    const vp_u32 res = vp_res_at(where), level = vp_level_at(where);
     char t[24];
     for (vp_u32 i = 0; i < 4u; ++i) {
         const vp_u32 which = shift && i == 0u ? (vp_u32)VP_RES : shift && i == 3u ? (vp_u32)VP_LEVEL : i;
@@ -485,9 +514,9 @@ static void vp_dress(void* d, vp_u32 where, vp_u32 how) {
     vp_say(d, 2, t, 100, OP1F_LEFT);
     if (have[3]) vp_text_percent(t, v[3]); else vp_put(t, "-");
     vp_say(d, 3, t, 60, OP1F_RIGHT);
-    vp_text_percent(t, vp_res[where]);
+    vp_text_percent(t, vp_res_at(where));
     vp_say(d, 4, t, 60, OP1F_LEFT);
-    vp_text_tenths(t, vp_level[where], " dB");
+    vp_text_tenths(t, vp_level_at(where), " dB");
     vp_say(d, 5, t, 100, OP1F_RIGHT);
     vp_say(d, 6, off ? "off" : "", 60, OP1F_LEFT);
     ++vf.stamp;
@@ -517,25 +546,24 @@ extern "C" void vowel_frame(const Op1fFrame* now) {
     }
     if (!vp.started) {
         vp.started = 1;
-        for (vp_u32 p = 0; p < (vp_u32)VP_PLACES; ++p) { vp_res[p] = (vp_u32)VP_DEFAULTS[VP_RES]; vp_level[p] = (vp_u32)VP_DEFAULTS[VP_LEVEL]; }
-        vp.to_read = (vp_u32)VP_ALL;
-        op1f_log(3, VP_LOG_FILE, 4, "vowel: ready; RES and LEVEL kept as '%s' with the sounds and the master", VP_KEY);
+        for (vp_u32 p = 0; p < (vp_u32)VP_SLOTS; ++p) { vp_res[p] = (vp_u32)VP_DEFAULTS[VP_RES]; vp_level[p] = (vp_u32)VP_DEFAULTS[VP_LEVEL]; }
+        vp.to_read[0] = (vp_u32)VP_ALL;                    // the unit's places; a wagon's is read when its host hands it
+        op1f_log(3, VP_LOG_FILE, 4, "vowel: ready; RES and LEVEL kept as '%s' with the sounds and the master, as '%s' with a wagon", VP_KEY, VP_KEY_WAGON);
     }
-    vp.to_read |= vp_told;
-    vp_told = 0;
-    for (vp_u32 p = 0; p < (vp_u32)VP_PLACES; ++p) if (vp.to_read & (1u << p)) vp_read(p);
+    for (vp_u32 i = 0; i < (vp_u32)VP_SLOT_WORDS; ++i) { vp.to_read[i] |= vp_told[i]; vp_told[i] = 0; }
+    for (vp_u32 p = 0; p < (vp_u32)VP_SLOTS; ++p) if (vp_bit_of(vp.to_read, p)) vp_read(p);
     // the shift layer's turns, for the place whose page is up
-    const vp_u32 how = vp_shown_how, where = vp_shown_where;
+    const vp_u32 how = vp_shown_how, where = vp_shown_where, slot = vp_slot_of(where);
     const int t0 = vp_turned[0], t1 = vp_turned[1];
     const int d0 = t0 - vp.seen[0], d1 = t1 - vp.seen[1];
     vp.seen[0] = t0; vp.seen[1] = t1;
-    const int up = (how & (vp_u32)OP1F_SHOWN_UP) && where < (vp_u32)VP_PLACES;
+    const int up = (how & (vp_u32)OP1F_SHOWN_UP) && slot < (vp_u32)VP_SLOTS;
     if (up && (d0 || d1)) {
-        vp_res[where] = vp_moved(vp_res[where], d0);
-        vp_level[where] = vp_moved(vp_level[where], d1);
-        vp.to_write |= 1u << where;
+        vp_res[slot] = vp_moved(vp_res[slot], d0);
+        vp_level[slot] = vp_moved(vp_level[slot], d1);
+        vp_bit_on(vp.to_write, slot);
     }
-    for (vp_u32 p = 0; p < (vp_u32)VP_PLACES; ++p) if (vp.to_write & (1u << p)) vp_write(p);
+    for (vp_u32 p = 0; p < (vp_u32)VP_SLOTS; ++p) if (vp_bit_of(vp.to_write, p)) vp_write(p);
     vp_say_page(how, where);
     if (!up || now->page != &op1f_card_vowel) return;
     if (vf.doc && vf.stood) vp_dress(vf.doc, where, how);   // the base shows its own words over its blank page when the place is dry

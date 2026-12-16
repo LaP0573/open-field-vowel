@@ -57,13 +57,13 @@ Tick it on open-field's install page once it is listed there, or copy `vowel.pac
 
 If the unit does not start with it, hold the **help** key while switching on: it then starts with no packs, and you can delete the file in disk mode.
 
-It needs open-field 0.12 or later (base 30 or later) and no other pack. There is no folder and no other file to copy: the picture of its page is made on the unit at the start.
+It needs open-field 0.12 or later (base 30 or later) and no other pack. On a wagon, its page and the wagon's own RES and LEVEL need open-field 0.27 or later (base 45). There is no folder and no other file to copy: the picture of its page is made on the unit at the start.
 
 ## Limits
 
 - With the unit's USB audio streaming to a computer, its heaviest call took 71,766 processor cycles against the 40,000 it declares. It was not switched off. If open-field does switch it off for its cost, the page says `switched off`.
 - Drums and noise come out quieter wet than dry: a formant filter keeps three narrow bands. LEVEL is there for them. Above +6 dB of LEVEL a loud chord saturates.
-- On fx train the wagon is drawn as the unit's `cwo` with the name `vowel`, and RES and LEVEL stay at the middle.
+- On fx train the wagon is drawn as the unit's `cwo` with the name `vowel`. From fx train 27, each wagon keeps its own RES and LEVEL, with the wagon.
 - No LFO moves RES and LEVEL.
 - RES and LEVEL are kept with the sound. Pick another effect and then vowel again on the same sound: the four knobs start over, but RES and LEVEL stay where you left them.
 - vowel stands on the unit's `cwo` effect. A sound saved with vowel keeps cwo's name and the four knob values, switched off; on a unit without the pack it should play dry (not tried).
@@ -74,7 +74,7 @@ It needs open-field 0.12 or later (base 30 or later) and no other pack. There is
 
 | File | What |
 | --- | --- |
-| `vowel.pack` | The pack, version 5: 31,429 bytes, SHA-256 `d659342a3ea61f129fa47d4d150bcb74c356f4b2945ec25515453b73e7923f7d` |
+| `vowel.pack` | The pack, version 6: 32,349 bytes, SHA-256 `a2fa32622d610db1cc40fbf6f49017cf135e88081c972ef370218c9e69ae8765` |
 | `source/recipe.json` | Its name, version and sources, and the effect's four values |
 | `source/vowel.cpp` | The pack: the effect's block function, RES and LEVEL on shift, the page |
 | `source/vowel_core.h` | The sound: the formant table and the filters, in whole-number arithmetic |
@@ -96,7 +96,7 @@ Copy `source/` into an open-field tree as `examples/vowel/`, then:
 python -I tools/pack_build.py build3 --recipe examples/vowel/recipe.json --profile profiles/op1f-1.7.3.json --out out/vowel.pack
 ```
 
-Built this way against open-field 0.21, it comes out byte for byte as the file here.
+Built this way against open-field's main of 2026-12-16 (commit `fcba57b`), it comes out byte for byte as the file here.
 
 ## Sources and thanks
 

@@ -9,7 +9,7 @@
 .global op1f_art_vowel
 .type op1f_art_vowel, STT_OBJECT
 op1f_art_vowel:
-    .long 0x31545241, 1, 15049, 5
+    .long 0x31545241, 1, 15049, 6
     .ascii "vowel"
     .fill 11, 1, 0
 .global op1f_art_vowel_path
